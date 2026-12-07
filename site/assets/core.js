@@ -234,11 +234,24 @@ const DRAWER_HTML = `
   <div class="toast" id="toast" role="status" aria-live="polite"></div>`;
 let lastFocus = null;
 
+// "Read on Microsoft" target. Microsoft drops roadmap entries once a feature is GA, cancelled or
+// postponed, so those fall back to the item's own link or a Microsoft Learn search; cancelled
+// features get none. Same rule as source_link() in tracker/digest.py; keep them in step.
+export function sourceLink(it) {
+  if (it.k !== "feature" || (it.s !== "Launched" && it.s !== "Cancelled" && !it.x)) return { url: it.u, label: "Read on Microsoft" };
+  if (it.mu) return { url: it.mu, label: "Read on Microsoft" };
+  if (it.s === "Cancelled") return null;
+  const title = it.t.replace(/[\u200b-\u200d\ufeff]/g, ""); // some titles carry zero-width spaces
+  const terms = title.replace(/^(\s*\[[^\]]*\])+\s*/, "").trim() || title.trim();
+  return { url: `https://learn.microsoft.com/en-us/search/?terms=${encodeURIComponent(terms)}`, label: "Search Microsoft Learn" };
+}
+
 export function openDrawer(id) {
   const it = DATA.items.find((i) => i.id === id);
   if (!it) return;
   lastFocus = document.activeElement;
   const ai = it.ai || {};
+  const src = sourceLink(it);
   const details = [
     it.rid && ["Roadmap ID", it.rid],
     it.k === "feature" && ["Status", it.s],
@@ -260,8 +273,8 @@ export function openDrawer(id) {
     ${ai.action_note && flagged(it) ? `<div class="d-action"><span aria-hidden="true">⚠️</span><div><b>${ACTION_LABEL[ai.action]}</b>${esc(ai.action_note)}</div></div>` : ""}
     ${ai.action_note && !flagged(it) ? `<div class="d-action is-suggest"><span aria-hidden="true">💡</span><div><b>Suggested next step</b>${esc(ai.action_note)}</div></div>` : ""}
     <div class="d-buttons">
-      <a class="btn primary" href="${esc(it.u)}" target="_blank" rel="noopener">Read on Microsoft <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
-      ${it.mu && it.mu !== it.u ? `<a class="btn" href="${esc(it.mu)}" target="_blank" rel="noopener">More info</a>` : ""}
+      ${src ? `<a class="btn primary" href="${esc(src.url)}" target="_blank" rel="noopener">${src.label} <svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>` : ""}
+      ${it.mu && (!src || it.mu !== src.url) ? `<a class="btn" href="${esc(it.mu)}" target="_blank" rel="noopener">More info</a>` : ""}
       <button class="btn" type="button" data-copy="${esc(it.id)}"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1m2 7a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Copy link</button>
     </div>
     <div class="d-section"><h3>From Microsoft</h3><div class="d-desc">${esc(it.d || "No description provided.")}</div></div>
