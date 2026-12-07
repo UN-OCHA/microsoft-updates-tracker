@@ -358,6 +358,27 @@ class AttentionTests(unittest.TestCase):
 
 
 class DigestTests(unittest.TestCase):
+    def test_source_link_for_launched_and_removed(self):
+        base = {"kind": "feature", "title": "[Copilot Extensibility] [DevX] Voice for Outlook", "url": "https://www.microsoft.com/microsoft-365/roadmap?featureid=1"}
+        # Not launched yet: roadmap link.
+        self.assertEqual(digest.source_link({**base, "status": "Rolling out"}),
+                         (base["url"], "Read on Microsoft"))
+        # Launched, no more-info link: Microsoft Learn search on the title without the [tags].
+        url, label = digest.source_link({**base, "status": "Launched"})
+        self.assertEqual(url, "https://learn.microsoft.com/en-us/search/?terms=Voice%20for%20Outlook")
+        self.assertEqual(label, "Search Microsoft Learn")
+        # Removed from the roadmap counts the same, whatever the status.
+        self.assertEqual(digest.source_link({**base, "status": "In development", "removed": True})[1], "Search Microsoft Learn")
+        # The item's own more-info link wins.
+        self.assertEqual(digest.source_link({**base, "status": "Launched", "more_info_url": "https://learn.microsoft.com/x"}),
+                         ("https://learn.microsoft.com/x", "Read on Microsoft"))
+        # Cancelled never shipped: no link. Blog posts keep their own URL.
+        self.assertIsNone(digest.source_link({**base, "status": "Cancelled", "removed": True}))
+        self.assertEqual(digest.source_link({"kind": "post", "url": "https://blog/x", "title": "t"}), ("https://blog/x", "Read on Microsoft"))
+
+    def test_default_site_url(self):
+        self.assertEqual(digest.DEFAULT_SITE_URL, "https://un-ocha.github.io/microsoft-updates-tracker/")
+
     def test_sections_and_render(self):
         s = {"items": {}}
         store.merge(s, [roadmap.normalize(raw_roadmap(rid=1, created="2026-10-01T00:00:00"), CONFIG)], kinds_fetched={"feature"}, today="2026-10-01")
