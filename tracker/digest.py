@@ -8,8 +8,10 @@ renders with Word's engine and ignores most modern CSS.
 from __future__ import annotations
 
 import os
+import re
 from datetime import date, timedelta
 from html import escape
+from urllib.parse import quote
 
 from .classify import product_names
 from .store import events_between
@@ -17,7 +19,7 @@ from .summarize import ACTIONS
 from .util import ROOT, load_json, save_json, today_iso, utcnow, week_start
 
 DIGESTS_DIR = ROOT / "digests"
-DEFAULT_SITE_URL = "https://jayasekhon.github.io/Microsoft-Updates-Tracker/"
+DEFAULT_SITE_URL = "https://un-ocha.github.io/microsoft-updates-tracker/"
 
 PRODUCT_COLORS = {"m365": "#6d4aff", "chat": "#0f8a7e", "studio": "#c2410c", "sharepoint": "#0b6fb8"}
 STATUS_COLORS = {
@@ -40,6 +42,29 @@ _EVENT_RANK = {"status": 0, "new": 1, "ga_date": 2, "preview": 3, "removed": 4, 
 def site_url() -> str:
     url = os.environ.get("SITE_URL") or DEFAULT_SITE_URL
     return url if url.endswith("/") else url + "/"
+
+
+def source_link(item: dict) -> tuple[str, str] | None:
+    """(url, label) for the "Read on Microsoft" link, or None when there is no working source.
+
+    Microsoft drops roadmap entries once a feature is generally available, cancelled or
+    postponed, so for those the roadmap deep link lands on the generic roadmap page. They
+    use the item's own more-info link when it has one, otherwise a Microsoft Learn search
+    for the feature title. Cancelled features never shipped, so they get no link.
+    The same rule lives in site/assets/core.js (sourceLink); keep them in step.
+    """
+    if item.get("kind") != "feature":
+        return item["url"], "Read on Microsoft"
+    status = item.get("status")
+    if status not in ("Launched", "Cancelled") and not item.get("removed"):
+        return item["url"], "Read on Microsoft"
+    if item.get("more_info_url"):
+        return item["more_info_url"], "Read on Microsoft"
+    if status == "Cancelled":
+        return None
+    title = re.sub("[\u200b-\u200d\ufeff]", "", item["title"])  # some titles carry zero-width spaces
+    terms = re.sub(r"^(?:\s*\[[^\]]*\])+\s*", "", title).strip() or title.strip()
+    return "https://learn.microsoft.com/en-us/search/?terms=" + quote(terms, safe="!'()*"), "Search Microsoft Learn"
 
 
 def default_window(today: date | None = None) -> tuple[date, date]:
@@ -224,6 +249,13 @@ def _change_text(event: dict) -> str:
     return ""
 
 
+def _titled(item: dict, style: str) -> str:
+    """The item title, linked to its Microsoft source when there is a working one."""
+    src = source_link(item)
+    title = escape(item["title"])
+    return f'<a href="{escape(src[0])}" style="{style}">{title}</a>' if src else title
+
+
 def _item_link(item: dict) -> str:
     return f"{site_url()}#item={item['id']}"
 
@@ -279,10 +311,11 @@ def _item_html(entry: dict, names: dict) -> str:
     change_html = (f'<div style="{_FONT}font-size:12px;color:#03558c;font-weight:600;padding-top:6px;">{escape(change)}</div>'
                    if change else "")
     more = item.get("more_info_url")
+    src = source_link(item)
     # "View in tracker" is the main button (a table cell, so Outlook keeps the fill); Microsoft links follow, plain.
-    secondary = f'<a href="{escape(item["url"])}" style="color:#6b7280;text-decoration:underline;">Read on Microsoft</a>'
-    if more and more != item["url"]:
-        secondary += f' &nbsp;·&nbsp; <a href="{escape(more)}" style="color:#6b7280;text-decoration:underline;">More info</a>'
+    secondary = (f'<a href="{escape(src[0])}" style="color:#6b7280;text-decoration:underline;">{src[1]}</a>' if src else "")
+    if more and (not src or more != src[0]):
+        secondary += (" &nbsp;·&nbsp; " if secondary else "") + f'<a href="{escape(more)}" style="color:#6b7280;text-decoration:underline;">More info</a>'
     links = (
         '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>'
         f'<td bgcolor="#4f2fd6" style="background:#4f2fd6;border-radius:8px;">'
@@ -297,7 +330,7 @@ def _item_html(entry: dict, names: dict) -> str:
  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e6e3f0;border-left:4px solid {color};border-radius:8px;background:#ffffff;">
   <tr><td style="padding:14px 16px 4px 16px;">{' '.join(pills)}</td></tr>
   <tr><td style="{_FONT}padding:6px 16px 0 16px;font-size:16px;line-height:22px;font-weight:700;color:#1b1530;">
-   <a href="{escape(item['url'])}" style="color:#1b1530;text-decoration:none;">{escape(item['title'])}</a>{change_html}</td></tr>
+   {_titled(item, 'color:#1b1530;text-decoration:none;')}{change_html}</td></tr>
   <tr><td style="{_FONT}padding:6px 16px 10px 16px;font-size:14px;line-height:21px;color:#3b3650;">{escape(summary)}</td></tr>
   {f'<tr><td style="padding:0 16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{action_html}</table></td></tr>' if action_html else ''}
   <tr><td style="{_FONT}padding:0 16px 6px 16px;font-size:12px;line-height:18px;color:#6b7280;">{' &nbsp;·&nbsp; '.join(meta)}</td></tr>
@@ -323,7 +356,7 @@ def render_html(digest: dict, *, web: bool = False) -> str:
     if digest["actions"]:
         rows = "".join(
             f'<tr><td style="{_FONT}padding:5px 0;font-size:14px;line-height:20px;color:#3b3650;">'
-            f'<span style="color:#d93636;">&#9679;</span>&nbsp; <a href="{escape(e["item"]["url"])}" style="color:#1b1530;font-weight:600;text-decoration:none;">{escape(e["item"]["title"])}</a>'
+            f'<span style="color:#d93636;">&#9679;</span>&nbsp; {_titled(e["item"], "color:#1b1530;font-weight:600;text-decoration:none;")}'
             f' <span style="display:inline-block;padding:0 7px;border-radius:9px;background:#fde8e8;color:#a61b1b;font-size:11px;font-weight:700;line-height:17px;white-space:nowrap;">{escape(e["when"])}</span>'
             f'<br><span style="color:#6b7280;padding-left:18px;display:inline-block;">{escape(e["item"]["ai"].get("action_note") or ACTIONS[e["item"]["ai"]["action"]])}</span></td></tr>'
             for e in digest["actions"]
@@ -357,7 +390,7 @@ def render_html(digest: dict, *, web: bool = False) -> str:
             for i in group["items"][: limit - shown]:
                 rows.append(f'<tr><td style="{_FONT}padding:4px 0;font-size:13px;line-height:19px;color:#3b3650;">'
                             f'<span style="color:{PRODUCT_COLORS.get(i["product"], "#555")};">&#9632;</span>&nbsp; '
-                            f'<a href="{escape(i["url"])}" style="color:#3b3650;text-decoration:none;">{escape(i["title"])}</a></td></tr>')
+                            f'{_titled(i, "color:#3b3650;text-decoration:none;")}</td></tr>')
                 shown += 1
         total = sum(len(g["items"]) for g in digest["horizon"])
         if total > shown:
@@ -446,7 +479,9 @@ def render_text(digest: dict) -> str:
             if ai.get("action_note"):
                 lines.append(f"  What to do: {ai['action_note']}")
             lines.append(f"  View in tracker: {_item_link(item)}")
-            lines.append(f"  Read on Microsoft: {item['url']}")
+            src = source_link(item)
+            if src:
+                lines.append(f"  {src[1]}: {src[0]}")
             lines.append("")
     if digest["horizon"]:
         total = sum(len(g["items"]) for g in digest["horizon"])
