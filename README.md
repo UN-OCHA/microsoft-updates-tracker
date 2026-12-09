@@ -81,6 +81,8 @@ Go to **Actions → Tracker → Run workflow**, leave everything empty, and clic
 
 The products, the keywords used to decide what belongs to each product, and the blog feeds are all in [`config/sources.json`](config/sources.json). For example, to stop tracking a feed, delete its entry from the `feeds` list. To exclude another kind of Roadmap item, add its tag to `exclude_tag_prefixes`. Changes take effect on the next run.
 
+**Which clouds are followed.** The `profile` block in the same file lists the Microsoft clouds you care about (now only "Worldwide (Standard Multi-Tenant)", the commercial standard cloud). Roadmap items tagged only for other clouds (GCC, GCC High, DoD) are hidden on the website by default, with a "Show all clouds" link in the footer, and are left out of the weekly email and RSS feed. Items with no cloud tag are always kept. Delete the `profile` block to follow every cloud.
+
 ---
 
 ## How it works
