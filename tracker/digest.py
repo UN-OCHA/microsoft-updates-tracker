@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from html import escape
 from urllib.parse import quote
 
-from .classify import product_names
+from .classify import in_profile, product_names
 from .store import events_between
 from .summarize import ACTIONS
 from .util import ROOT, load_json, save_json, today_iso, utcnow, week_start
@@ -97,6 +97,7 @@ def _section_for(item: dict, event: dict) -> str | None:
 
 def build(store: dict, config: dict, start: date, end: date) -> dict:
     """Collect the week's changes. Each item appears once, under its most significant event."""
+    store = {**store, "items": {k: v for k, v in store.get("items", {}).items() if in_profile(v.get("clouds"), config)}}
     best: dict[str, tuple[dict, list[dict]]] = {}
     for item, event in events_between(store, start.isoformat(), end.isoformat()):
         if event["type"] == "details":
