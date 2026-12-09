@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from . import digest as digest_mod
 from . import store as store_mod
 from .sources import roadmap, rss
+from .classify import in_profile
 from .summarize import summarize
 from .util import DATA_DIR, ROOT, load_config, load_json, save_json, utcnow
 
@@ -90,6 +91,7 @@ def write_site_data(store: dict, config: dict) -> None:
             "fs": item.get("first_seen"),
             "la": store_mod.last_activity(item),
             "x": bool(item.get("removed")),
+            "np": not in_profile(item.get("clouds"), config),  # outside the followed clouds
             "ev": item.get("events", []),
             "ai": {k: ai.get(k) for k in ("summary", "audience", "action", "action_note", "impact", "model")} if ai else None,
         })
@@ -97,6 +99,7 @@ def write_site_data(store: dict, config: dict) -> None:
     payload = {
         "updated_at": store.get("meta", {}).get("updated_at"),
         "warnings": store.get("meta", {}).get("warnings", []),
+        "profile": config.get("profile") or None,
         "products": [{"id": r["id"], "name": r["name"], "tagline": r.get("tagline", "")} for r in config["products"]],
         "items": items,
     }
@@ -130,7 +133,7 @@ def build_feed(site: dict) -> str:
     base = digest_mod.site_url()
     names = {p["id"]: p["name"] for p in site.get("products", [])}
     entries = []
-    for item in site.get("items", [])[:150]:
+    for item in [i for i in site.get("items", []) if not i.get("np")][:150]:
         events = [e for e in item["ev"] if e["type"] != "details" and e["date"] == item["la"]]
         if not events:
             continue
