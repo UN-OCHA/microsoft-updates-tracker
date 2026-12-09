@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 from tracker import digest, store, summarize
-from tracker.classify import classify_roadmap, classify_text
+from tracker.classify import classify_roadmap, classify_text, in_profile
 from tracker.sources import roadmap, rss
 from tracker.util import load_config, strip_html
 
@@ -449,3 +449,39 @@ class UtilTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class CloudProfileTests(unittest.TestCase):
+    STD = "Worldwide (Standard Multi-Tenant)"
+
+    def test_profile_is_commercial_standard(self):
+        self.assertEqual(CONFIG["profile"]["clouds"], [self.STD])
+
+    def test_in_profile(self):
+        self.assertTrue(in_profile([self.STD], CONFIG))
+        self.assertTrue(in_profile(["GCC", self.STD, "DoD"], CONFIG))
+        self.assertFalse(in_profile(["GCC", "GCC High", "DoD"], CONFIG))
+        self.assertTrue(in_profile([], CONFIG))
+        self.assertTrue(in_profile(None, CONFIG))
+        self.assertTrue(in_profile(["GCC"], {}))
+
+    def test_digest_skips_items_outside_profile(self):
+        st = {"items": {}}
+        for rid, clouds in ((1, [self.STD]), (2, ["GCC"]), (3, [])):
+            item = roadmap.normalize(raw_roadmap(rid=rid), CONFIG)
+            item["clouds"] = clouds
+            item["events"] = [{"type": "new", "date": "2026-11-10"}]
+            st["items"][item["id"]] = item
+        d = digest.build(st, CONFIG, date(2026, 11, 9), date(2026, 11, 16))
+        ids = {e["item"]["id"] for entries in d["sections"].values() for e in entries}
+        self.assertEqual(ids, {"rm-1", "rm-3"})
+
+    def test_feed_skips_flagged_items(self):
+        from tracker.__main__ import build_feed
+        base = {"p": "m365", "d": "x", "u": "https://e/x", "la": "2026-11-10", "ev": [{"type": "new", "date": "2026-11-10"}]}
+        site = {"products": [{"id": "m365", "name": "M365"}], "items": [
+            {**base, "id": "rm-1", "t": "Shown item"}, {**base, "id": "rm-2", "t": "Hidden item", "np": True}]}
+        xml = build_feed(site)
+        self.assertIn("Shown item", xml)
+        self.assertNotIn("Hidden item", xml)
