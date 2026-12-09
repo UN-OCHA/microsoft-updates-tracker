@@ -70,3 +70,16 @@ def tracked_tags(config: dict) -> set[str]:
 
 def product_names(config: dict) -> dict[str, str]:
     return {r["id"]: r["name"] for r in config["products"]}
+
+
+
+def in_profile(clouds: list[str] | None, config: dict) -> bool:
+    """True when an item applies to the clouds we follow (config "profile").
+
+    Items with no cloud tag, and every item when no profile is set, are kept: we never
+    hide something just because Microsoft left the tag off.
+    """
+    wanted = (config.get("profile") or {}).get("clouds") or []
+    if not wanted or not clouds:
+        return True
+    return any(c in wanted for c in clouds)
