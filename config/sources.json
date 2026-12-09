@@ -4,6 +4,11 @@
     "url": "https://www.microsoft.com/releasecommunications/api/v1/m365",
     "item_url": "https://www.microsoft.com/microsoft-365/roadmap?featureid={id}"
   },
+  "profile": {
+    "label": "Commercial, standard cloud",
+    "clouds": ["Worldwide (Standard Multi-Tenant)"]
+  },
+  "_profile_note": "Roadmap items tagged only for other clouds (GCC, GCC High, DoD) are hidden from the website by default, and left out of the weekly email and RSS feed. Items with no cloud tag are always kept. Remove the profile block to track every cloud.",
   "products": [
     {
       "id": "studio",
