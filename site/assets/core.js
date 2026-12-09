@@ -19,15 +19,40 @@ export const MONTHS = ["January", "February", "March", "April", "May", "June", "
 const DAY = 86400000;
 export const today = new Date();
 
+export function showAllClouds() {
+  try { return localStorage.getItem("radar-allclouds") === "1"; } catch (err) { return false; }
+}
+
+/** Footer line saying which clouds are shown, with a switch to see every cloud. */
+function renderCloudToggle() {
+  const footer = $(".footer");
+  if (!footer || !DATA.profile || $("#cloudNote")) return;
+  const all = showAllClouds();
+  const n = DATA.hiddenByCloud || 0;
+  const text = all
+    ? "Showing all clouds, including government clouds (GCC, GCC High, DoD)."
+    : `Showing ${esc(DATA.profile.label)} only. ${n} update${n === 1 ? "" : "s"} for other clouds hidden.`;
+  footer.insertAdjacentHTML("afterbegin", `<p id="cloudNote">${text} <button type="button" id="cloudToggle" class="link-btn" style="all:unset;cursor:pointer;text-decoration:underline">${all ? "Show only my cloud" : "Show all clouds"}</button></p>`);
+  $("#cloudToggle").addEventListener("click", () => {
+    try { localStorage.setItem("radar-allclouds", all ? "0" : "1"); } catch (err) { /* private mode */ }
+    location.reload();
+  });
+}
+
 export let DATA = { items: [], products: [] };
 
 export async function loadData(prefix = "") {
   const res = await fetch(`${prefix}data/site.json`, { cache: "no-cache" });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   DATA = await res.json();
+  // Items outside the followed clouds (config "profile") are hidden unless the reader asks for all clouds.
+  DATA.all = DATA.items;
+  DATA.hiddenByCloud = DATA.items.filter((i) => i.np && !i.x).length;
+  if (DATA.profile && !showAllClouds()) DATA.items = DATA.items.filter((i) => !i.np);
   // config/sources.json lists products in classification-priority order; show them in reading order.
   const order = ["m365", "chat", "studio", "sharepoint"];
   DATA.products.sort((a, b) => (order.indexOf(a.id) + 99) % 99 - (order.indexOf(b.id) + 99) % 99);
+  renderCloudToggle();
   return DATA;
 }
 
@@ -247,7 +272,7 @@ export function sourceLink(it) {
 }
 
 export function openDrawer(id) {
-  const it = DATA.items.find((i) => i.id === id);
+  const it = (DATA.all || DATA.items).find((i) => i.id === id);
   if (!it) return;
   lastFocus = document.activeElement;
   const ai = it.ai || {};
