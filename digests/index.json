@@ -1,5 +1,19 @@
 [
  {
+  "end": "2026-12-13",
+  "label": "Dec 7 – Dec 13, 2026",
+  "sent_at": "2026-12-14T07:06:52+00:00",
+  "start": "2026-12-07",
+  "stats": {
+   "actions": 1,
+   "available": 15,
+   "new": 4,
+   "timeline": 9
+  },
+  "subject": "Copilot & SharePoint AI updates · Dec 7 – Dec 13, 2026 · 15 now available, 4 new, 1 need action",
+  "total": 50
+ },
+ {
   "end": "2026-12-06",
   "label": "Nov 30 – Dec 6, 2026",
   "sent_at": "2026-12-07T06:58:50+00:00",
